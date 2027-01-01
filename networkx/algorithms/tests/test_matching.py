@@ -588,3 +588,15 @@ def test_matching_fixed_width_weight_arithmetic(kind):
     with np.errstate(over="raise"):
         assert edges_equal(nx.max_weight_matching(G), {(0, 1), (2, 3)})
         assert edges_equal(nx.min_weight_matching(G), {(0, 1), (2, 3)})
+
+
+def test_matching_negative_fixed_width_weights():
+    np = pytest.importorskip("numpy")
+    G = nx.Graph()
+    G.add_weighted_edges_from([(0, 1, np.int64(-(2**63))), (2, 3, np.int64(-1))])
+    assert nx.max_weight_matching(G) == set()
+    expected = {(0, 1), (2, 3)}
+    with np.errstate(over="raise"):
+        assert edges_equal(nx.max_weight_matching(G, maxcardinality=True), expected)
+        assert edges_equal(nx.min_weight_matching(G), expected)
+    assert type(G[0][1]["weight"]) is np.int64
