@@ -1,6 +1,7 @@
 """Functions for computing and verifying matchings in a graph."""
 
 from itertools import repeat
+from numbers import Integral
 
 import networkx as nx
 from networkx.utils import not_implemented_for
@@ -308,9 +309,14 @@ def min_weight_matching(G, weight="weight"):
     if len(G.edges) == 0:
         return max_weight_matching(G, maxcardinality=True, weight=weight)
     G_edges = G.edges(data=weight, default=1)
-    max_weight = 1 + max(w for _, _, w in G_edges)
+    max_weight = 1 + max(
+        int(w) if isinstance(w, Integral) else w for _, _, w in G_edges
+    )
     InvG = nx.Graph()
-    edges = ((u, v, max_weight - w) for u, v, w in G_edges)
+    edges = (
+        (u, v, max_weight - (int(w) if isinstance(w, Integral) else w))
+        for u, v, w in G_edges
+    )
     InvG.add_weighted_edges_from(edges, weight=weight)
     return max_weight_matching(InvG, maxcardinality=True, weight=weight)
 
@@ -429,11 +435,24 @@ def max_weight_matching(G, maxcardinality=False, weight="weight"):
     # Find the maximum edge weight.
     maxweight = 0
     allinteger = True
+    integral_edges = []
     for i, j, d in G.edges(data=True):
         wt = d.get(weight, 1)
+        if type(wt) is not int:
+            if isinstance(wt, Integral):
+                wt = int(wt)
+                integral_edges.append((i, j, wt))
+            else:
+                allinteger = False
         if i != j and wt > maxweight:
             maxweight = wt
-        allinteger = allinteger and (str(type(wt)).split("'")[1] in ("int", "long"))
+
+    # Fixed-width and subclassed integers must also use unbounded arithmetic.
+    # Copy only this uncommon path; never change the caller's edge attributes.
+    if integral_edges:
+        G = G.copy()
+        for i, j, wt in integral_edges:
+            G[i][j][weight] = wt
 
     # If v is a matched vertex, mate[v] is its partner vertex.
     # If v is a single vertex, v does not occur as a key in mate.

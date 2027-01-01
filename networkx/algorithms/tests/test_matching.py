@@ -554,3 +554,37 @@ class TestMaximalMatching:
             matching = nx.maximal_matching(G)
             assert len(matching) == 1
             assert nx.is_maximal_matching(G, matching)
+
+
+@pytest.mark.parametrize("kind", ["int", "enum", "int64", "uint64"])
+@pytest.mark.parametrize("maxcardinality", [False, True])
+def test_max_weight_matching_integral_subclasses(kind, maxcardinality):
+    from enum import IntEnum
+
+    if kind == "enum":
+        weight_type = IntEnum("Weights", {"large": 2**53 + 4, "small": 1})
+    elif kind == "int":
+        weight_type = int
+    else:
+        np = pytest.importorskip("numpy")
+        weight_type = getattr(np, kind)
+    G = nx.Graph()
+    G.add_weighted_edges_from([(0, 1, weight_type(2**53 + 4)), (2, 3, weight_type(1))])
+    before = list(G.edges(data=True))
+    assert edges_equal(
+        nx.max_weight_matching(G, maxcardinality=maxcardinality), {(0, 1), (2, 3)}
+    )
+    assert list(G.edges(data=True)) == before
+
+
+@pytest.mark.parametrize("kind", ["int64", "uint64"])
+def test_matching_fixed_width_weight_arithmetic(kind):
+    np = pytest.importorskip("numpy")
+    large = np.iinfo(kind).max
+    G = nx.Graph()
+    G.add_weighted_edges_from(
+        [(0, 1, getattr(np, kind)(large)), (2, 3, getattr(np, kind)(1))]
+    )
+    with np.errstate(over="raise"):
+        assert edges_equal(nx.max_weight_matching(G), {(0, 1), (2, 3)})
+        assert edges_equal(nx.min_weight_matching(G), {(0, 1), (2, 3)})
